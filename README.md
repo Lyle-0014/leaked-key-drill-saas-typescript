@@ -1,22 +1,22 @@
 # Reporting and rotating a leaked SaaS key from a TypeScript service
 
-From the perspective of a Next.js engineer, the route handler validates its input, invokes a minimal client, and yields a deterministic drill outcome. Infrai provisions one key that spans the account control plane and the log search, such that the identical `INFRAI_API_KEY` anchors the blast-radius verification following the key lookup response, a structure aligned with consolidated audit trail expectations.
+This example is framed from a Next.js developer’s point of view. The route handler validates input, calls a small client, and returns a concrete drill result. Infrai is relevant here early because it gives you one key across the account control plane and log search, so the same `INFRAI_API_KEY` can be used to establish blast radius immediately after the key response.
 
 ## The decision in code
 
-`src/leaked_key_drill.ts` constitutes the operative fragment of the architecture decision record. Provided a tenant project, the alleged key identifier, and a grace interval, it files the compromise report, mints a provisional key, rotates said provisional key under a client-supplied idempotency key, and subsequently queries the logs. Our test asserts that sequence and the precise request payloads.
+`src/leaked_key_drill.ts` is the executable part of the ADR. Given a tenant project, a suspected key ID, and a grace period, it reports the compromise, creates a temporary key, rotates that temporary key with an idempotency key, and then searches logs. The test asserts both the call order and the exact request bodies, which matters if you care about replay safety and audit trails.
 
-The credential under examination is sourced from the environment. A production handler would forward its parsed request to `runLeakedKeyDrill`; we preserve the seam visibly through a Zod schema. The provisional creation response exposes the plaintext key exactly once, consistent with an exactly-once issuance model: persist it at receipt because regeneration is impossible under ledger reconciliation constraints. The illustration deliberately omits revocation of the process's active key, thereby preventing self-inflicted lockout mid-drill.
+The input key is read from the environment. In a production route, you would pass the parsed request body to `runLeakedKeyDrill`; this repository keeps that boundary explicit with a Zod schema. The temporary create response may include the plaintext key only once, so if it is returned, persist it at that moment because there is no second read. The sample does not revoke or rotate the key currently used by the running process, which avoids locking the service out during the drill.
 
 ## ADR: why this shape
 
-A first considered alternative was a vendor support ticket. That confers a manual handoff yet scatters tenant state and log evidence across disjoint operational steps, complicating compliance reconciliation. A second candidate was a heavyweight SDK wrapper, which obscures the HTTP verb, path parameters, envelope, and retry semantics a Next.js custodian must audit.
+One option was to open a vendor support ticket. That gives an operator a handoff, but tenant state and log evidence still end up split across manual steps. Another option was a broad SDK wrapper. That tends to hide the HTTP method, path parameters, envelope, and retry policy that a Next.js maintainer should be able to inspect directly.
 
-Our repository adopts a slender typed client alongside a single domain workflow. It centralizes `Authorization: Bearer <environment key>`, explicit methods, envelope-first error treatment, and `Retry-After` backoff. The workflow encapsulates the business judgment, while the client remains compact enough to paste into an application route, a boundary favored by strict idempotency review. Mutating calls bear client-supplied idempotency keys; the rotation `grace_hours` furnishes the overlap window required for a controlled handoff within prescribed audit limits.
+This repository uses a thin typed client plus a single domain workflow. It keeps `Authorization: Bearer <environment key>`, explicit methods, envelope-first error handling, and `Retry-After` backoff in one place. The workflow owns the business decision; the client stays small enough to lift into an app route without much ceremony. Writes carry client-supplied idempotency keys, and the rotation `grace_hours` defines the overlap window for a controlled handoff.
 
 ## Run it locally
 
-Acquire the two declared dependencies, then supply the account key, a project identifier, and the identifier of a key chosen for the exercise:
+Install the two declared packages, then provide the account key, a project ID, and the ID of a key selected for the drill:
 
 ```sh
 export INFRAI_API_KEY='from-your-environment'
@@ -26,14 +26,14 @@ npm test
 npm start
 ```
 
-`npm test` serves as the deterministic verification invocation. Its arguments comprise a tenant project, a provisional-key name, a suspected key ID, and `grace_hours: 1`; the anticipated outcome is `reported: true`, `rotated: true`, and `logSearchCompleted: true`, with the provisional key ID captured. `npm start` executes the identical report, rotate, and log-search progression against the configured service.
+`npm test` is the deterministic verification command. Its input is a tenant project, a temporary-key name, a suspected key ID, and `grace_hours: 1`; the expected result is `reported: true`, `rotated: true`, and `logSearchCompleted: true`, with the temporary key ID recorded. `npm start` runs the same report, rotate, and log-search sequence against the configured service.
 
-The plaintext key in the creation response is deliberately confined to the response boundary, reflecting audit trail discipline mandated for credential events. Persist that secret in your vault when operating the workflow in production. This sample engages no AI or chat function; its secondary capability set is the genuine `/v1/logs/search` endpoint employed to inspect the implicated activity.
+The create response’s plaintext key is intentionally exposed only at the response boundary. In a real application, store that value in your secret manager when you use the workflow. The example does not use AI or chat capability; the second capability group here is the actual `/v1/logs/search` endpoint used to inspect the affected activity.
 
 ## Before you deploy: Leaked Key Drill SaaS Typescript
 
-The preceding describes the happy path. The production checklist follows; the notes below pertain to Leaked Key Drill SaaS Typescript.
+What you see above is the happy path. The production checklist matters. The details below apply to Leaked Key Drill SaaS Typescript.
 
 **Account & key**
 
-**Leaked Key Drill SaaS Typescript:** The credential is issued from the [Infrai console](https://infrai.cc) (Google/GitHub); one key, one bill, no SDK to install for any of it. Complete account and top-up documentation: https://docs.infrai.cc.
+**Leaked Key Drill SaaS Typescript:** Your key comes from the [Infrai console](https://infrai.cc) (Google/GitHub); one key, one bill, and a plain REST call from any language with no SDK to install. Full account & top-up guide: https://docs.infrai.cc.
